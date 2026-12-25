@@ -1,0 +1,86 @@
+import type {
+  AccountOutputDTOV1,
+  AccountType,
+  CurrencyType,
+  SearchUserAccountsApiV1AdminLedgerUsersUserUuidAccountsGetParams,
+} from '@/api/generated/api';
+
+import { formatAmountByCurrency, rialToToman } from '@/utils/number';
+import { tablePageCorrection } from '@/utils/table';
+
+export interface MappedUserAccountsInput {
+  page?: number;
+  rowsPerPage?: number;
+  accountType?: AccountType | null;
+  includeDeleted?: boolean;
+}
+
+export const mapUserAccountsInput = (
+  input: MappedUserAccountsInput
+): SearchUserAccountsApiV1AdminLedgerUsersUserUuidAccountsGetParams => ({
+  page: tablePageCorrection(input.page),
+  page_size: input.rowsPerPage,
+  account_type: input.accountType,
+  include_deleted: input.includeDeleted,
+});
+
+// ----------------------------------------------------------------------------- //
+
+export interface MappedUserAccounts {
+  id: string;
+  userId: string;
+  currency: CurrencyType;
+  accountType: AccountType;
+  available: string;
+  blocked: string;
+  version: number;
+  parentId: string | null;
+  isDeleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdByAdmin: string | null;
+  updatedByAdmin: string | null;
+  value_in_irr?: string | null;
+  valueInUsdt?: string | null;
+  currencyData: {
+    code: string;
+    enName: string;
+    name: string;
+    precision: string;
+    canBeQuoteCurrency?: boolean;
+    logo: string;
+  } | null;
+}
+
+export const mapUserAccounts = (account: AccountOutputDTOV1): MappedUserAccounts => ({
+  id: account.account_uuid,
+  userId: account.user_uuid,
+  currency: account.currency_type,
+  accountType: account.account_type,
+  // IRR → toman, other currencies precision-trimmed (per currency_meta), like every other balance in the panel.
+  available: formatAmountByCurrency(
+    account.available,
+    account.currency_type,
+    account.currency_meta
+  ),
+  blocked: formatAmountByCurrency(account.blocked, account.currency_type, account.currency_meta),
+  version: account.version,
+  parentId: account.parent_account_uuid,
+  isDeleted: account.is_deleted,
+  createdAt: account.created_at,
+  updatedAt: account.updated_at,
+  createdByAdmin: account.created_by_admin,
+  updatedByAdmin: account.updated_by_admin,
+  value_in_irr: rialToToman(account.value_in_irr),
+  valueInUsdt: formatAmountByCurrency(account.value_in_usdt, 'USDT') ?? '0',
+  currencyData: account.currency_meta
+    ? {
+        code: account.currency_meta.code,
+        enName: account.currency_meta.english_name,
+        name: account.currency_meta.persian_name,
+        precision: account.currency_meta.precision,
+        canBeQuoteCurrency: account.currency_meta.can_be_quote_currency,
+        logo: account.currency_meta.logo_url,
+      }
+    : null,
+});

@@ -1,0 +1,682 @@
+{#-
+================================================================================
+ NARGOLD — TRANSACTIONAL EMAIL SHELL
+ The hardcoded part. One template for all 15 notification emails.
+ Design: Figma "Email Templates" (03OWFvrd6ObhIzoD5xmXfN), Templates section
+ (node 34:490), 15 frames.
+================================================================================
+
+ WHAT THIS FILE IS
+ -----------------
+ Header, title block, OTP card, footer, and all styling. Rendered by Jinja2 at
+ send time. The PM cannot edit any of it.
+
+ The PM's markdown becomes ONE variable: `body`. It arrives already converted to
+ HTML and already token-substituted, so it is injected with `| safe`. That is
+ the ONLY `| safe` in this file and it must stay that way.
+
+ RENDER CONTEXT
+ --------------
+ subject           str    email subject, also the <title>
+ preheader         str    optional inbox preview line; falls back to
+                          "<title>: <code>" for an OTP, else `subject`
+
+ title             str    headline next to the icon, e.g. "واریز موفق"
+ subtitle          str    optional line under the title
+ code              str    optional — OTP only. Renders as the grey OTP card
+                          under the title. Not part of the body.
+                          Persian/Arabic digits are shown as 0-9 (see OTP).
+ variant           str    SUCCESS | ERROR | INFO (any case) — authoring
+                          metadata; changes nothing in the output. The status
+                          badge is baked into the icon PNG.
+ hero_url          str    this template's 40×40 icon — `icon/otp.png`,
+                          relative to `assets_base_url` (see ASSET URLS below)
+ body              str    finished HTML from the PM's markdown. May be empty
+                          (OTP); the row is then skipped entirely
+ font_url          str    optional — `fonts/IRANYekanXVF.woff2`.
+                          Omit and every client simply uses Tahoma.
+
+ assets_base_url   str    ONE value — the published `cdn/` folder
+
+ settings.*               the global settings record
+   brand_name      str    rendered as text next to both logo marks
+   logo_url        str    optional — `logo.png`, the white mark in the header
+   footer_logo_url str    optional — `logo-footer.png`, the grey footer mark
+   alert_icon_url  str    optional — `alert-icon.png`, the warning banner glyph, 20×20
+   code_label      str    optional — OTP card label, default "رمز یکبار مصرف"
+   nav_links       [{label, url}]   ORDER IS RIGHT-TO-LEFT — index 0 renders
+                                    rightmost, matching Persian reading order.
+                                    Same for app_links and social_links.
+   dashboard_cta   {label, url}     the light pill in the header
+   support_phone   str
+   support_email   str
+   address         str
+   hours_note      str
+   app_links       [{label, url, icon_url?}]   icon 20×20
+   social_links    [{label, url, icon_url?}]   icon 36×36
+   icons           {phone, mail, address, hours}  the four contact glyphs, 20×20
+   security_note   str
+
+ BODY LAYOUTS — decided by what the PM writes, no extra field
+ -------------------------------------------------------------
+ * A table (`| label | value |`) renders as grey label/value rows. Paragraphs
+   around it render as a centred note.
+ * A blockquote (`> ...`) renders as the yellow warning banner
+   (password-changed). The shell rewrites `<blockquote>` into a one-row
+   table: icon cell + text cell. A real blockquote is Gmail's quoted-text
+   marker (left rule, sometimes collapsed behind "…"), and the icon has to
+   be an <img> — Gmail does not show CSS background images here.
+ * A body with NO table renders inside the grey letter card (kyc-approved):
+   right-aligned paragraphs, first paragraph spaced like a greeting.
+
+ ASSET URLS
+ ----------
+ Every image field takes a path relative to the published `cdn/` folder, and
+ `assets_base_url` says where that folder lives.
+
+   assets_base_url = https://example.com
+   hero_url        = icon/deposit-success.png
+   → https://example.com
+
+ A field containing `//` is treated as a full URL and passed through.
+
+ PIPELINE NOTE
+ -------------
+ A CSS inliner (premailer) must run over the whole rendered document, LAST.
+ The order matters and the flags are not optional — see render_reference.py.
+-#}
+{#- Font stack. EVERY name is deliberately UNQUOTED, including `Segoe UI`:
+    autoescape turns a quote into &#39; inside <style>, cssutils drops the
+    declaration and the element silently loses its font-family. No Latin-only
+    family either — fallback is per character, so a Latin-only face would put
+    two typefaces on one mixed Persian/ASCII line. -#}
+{%- set FONT        = 'IRANYekanX, -apple-system, BlinkMacSystemFont, Segoe UI, Tahoma, Arial, sans-serif' -%}
+{%- set FG          = '#09090B' -%}
+{%- set HEADING     = '#0F172A' -%}
+{%- set NOTE_FG     = '#18181B' -%}
+{%- set MUTED_FG    = '#71717A' -%}
+{%- set NAV_FG      = '#A1A1AA' -%}
+{%- set HEADER_BG   = '#09090B' -%}
+{%- set PILL_BG     = '#FAFAFA' -%}
+{#- Figma draws rows and cards as black at 4–5% alpha. Pre-composited over
+    white to flat values: Outlook has no alpha support. -#}
+{%- set ROW_BG      = '#F2F2F2' -%}
+{%- set CARD_BG     = '#F5F5F5' -%}
+{#- Footer social circles take the card tone: #FAFAFA was all but invisible
+    on white, and Outlook.com's dark remap put it 2 levels off the page. -#}
+{%- set CIRCLE_BG   = CARD_BG -%}
+{%- set CODE_BG     = '#E9E9E9' -%}
+{%- set RULE        = '#E4E4E7' -%}
+{%- set RULE_SOFT   = '#F4F4F5' -%}
+{%- set WARN_BG     = '#FDE68A' -%}
+{%- set WARN_FG     = '#B45309' -%}
+{#- Asset URL resolution: a relative path resolves against `assets_base_url`,
+    a value containing `//` passes through, and an empty result means "no
+    image" — every image below has a fallback, so the email always sends. -#}
+{%- set CDN = (assets_base_url | default('', true)) | trim | trim('/') -%}
+{%- macro asset(path) -%}
+  {%- if not path -%}
+  {%- elif '//' in path -%}{{ path }}
+  {%- elif CDN -%}{{ CDN }}/{{ path | trim('/') }}
+  {%- endif -%}
+{%- endmacro -%}
+{#- `| trim` turns the macro's Markup into a plain string so `{% if %}` reads
+    false when it is empty. -#}
+{%- set LOGO_SRC        = asset(settings.logo_url) | trim -%}
+{%- set FOOTER_LOGO_SRC = asset(settings.footer_logo_url) | trim -%}
+{%- set ALERT_SRC       = asset(settings.alert_icon_url) | trim -%}
+{%- set ICON_SRC        = asset(hero_url) | trim -%}
+{#- OTP code, made recognisable as one. Gmail (Android/iOS) and Apple Mail
+    put a "Copy code" chip on a message they read as a verification code;
+    their detectors look for ASCII digits, so Persian (۰-۹) and Arabic-Indic
+    (٠-٩) digits are folded to 0-9 here, whatever the backend sends. The same
+    value leads the inbox preview line ("<title>: 547533") and stands alone in
+    its own element in the hero. Nothing can force the chip — it is the
+    client's call — but these are the signals it reads. -#}
+{%- set otp = namespace(v=(code or '') | string | trim) -%}
+{%- for i in range(10) -%}
+  {%- set otp.v = otp.v | replace('۰۱۲۳۴۵۶۷۸۹'[i], i | string) | replace('٠١٢٣٤٥٦٧٨٩'[i], i | string) -%}
+{%- endfor -%}
+{%- set OTP = otp.v -%}
+
+{%- set FONT_SRC        = asset(font_url) | trim -%}
+{%- set HAS_BODY = body and body | trim -%}
+{#- The warning banner. `<blockquote>` from the markdown (or the editor's
+    HTML) becomes a one-row table; see BODY LAYOUTS above. Without an icon
+    the text cell takes the whole width with the plain 16px inset. -#}
+{%- set WARN_TABLE -%}
+<table role="presentation" class="warn" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="width:100%; border-collapse:separate; border-spacing:0;"><tr>
+{%- endset -%}
+{%- set WARN_OPEN -%}
+  {%- if ALERT_SRC -%}
+{{ WARN_TABLE }}<td class="warn-icon" width="20" valign="top" bgcolor="{{ WARN_BG }}" style="width:20px; padding:16px 16px 16px 0; background-color:{{ WARN_BG }}; border-radius:0 8px 8px 0; vertical-align:top; text-align:right; font-size:0; line-height:0;"><img src="{{ ALERT_SRC }}" width="20" height="20" alt="" style="display:block; width:20px; height:20px; border:0;" /></td><td class="warn-text" valign="top" bgcolor="{{ WARN_BG }}" style="padding:16px 8px 16px 16px; background-color:{{ WARN_BG }}; border-radius:8px 0 0 8px; vertical-align:top; text-align:right;">
+  {%- else -%}
+{{ WARN_TABLE }}<td class="warn-text warn-solo" valign="top" bgcolor="{{ WARN_BG }}" style="padding:16px; background-color:{{ WARN_BG }}; border-radius:8px; vertical-align:top; text-align:right;">
+  {%- endif -%}
+{%- endset -%}
+{#- Every operand is Markup: with autoescape on, Markup.replace escapes plain
+    str arguments, which would print the table as text. -#}
+{%- set BODY_HTML = ((body or '') | safe)
+      | replace('<blockquote>' | safe, WARN_OPEN | safe)
+      | replace('</blockquote>' | safe, '</td></tr></table>' | safe) -%}
+{#- A body without rows is a letter (kyc-approved) and goes in the grey card. -#}
+{%- set IS_LETTER = HAS_BODY and '<table' not in body -%}
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:v="urn:schemas-microsoft-com:vml"
+      xmlns:o="urn:schemas-microsoft-com:office:office"
+      lang="fa" dir="rtl">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>{{ subject }}</title>
+
+  <!--[if mso]>
+  <noscript><xml><o:OfficeDocumentSettings>
+    <o:PixelsPerInch>96</o:PixelsPerInch>
+  </o:OfficeDocumentSettings></xml></noscript>
+  <![endif]-->
+
+  {# Outlook font guard — must come BEFORE @font-face. Word does not fall
+     through a stack; an unresolved family can drop to Times New Roman. #}
+  <!--[if mso]>
+  <style type="text/css">
+    * { font-family: Tahoma, Arial, sans-serif !important; }
+  </style>
+  <![endif]-->
+
+  <style type="text/css">
+    {% if FONT_SRC %}
+    {# Progressive enhancement only: Apple Mail, Outlook for Mac, Samsung Mail,
+       Thunderbird. Gmail and Outlook on Windows strip it. Variable font, so the
+       weight range is what makes bold work. Needs CORS on the host. #}
+    @font-face {
+      font-family: IRANYekanX;
+      src: url('{{ FONT_SRC }}') format('woff2');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    {% endif %}
+
+    body { margin:0; padding:0; width:100% !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+    table { border-collapse:collapse; mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    img { border:0; outline:none; text-decoration:none; -ms-interpolation-mode:bicubic; display:block; }
+    a { text-decoration:none; }
+
+    {# ==================================================================
+       THE PM'S CONTENT — rows layout (.email-body) and letter layout
+       (.email-letter). These rules are what the inliner stamps onto the
+       body's tags at send time.
+       ================================================================== #}
+    .email-body, .email-letter { font-family:{{ FONT }}; font-size:14px; color:{{ FG }}; direction:rtl; }
+
+    .email-body strong, .email-body b, .email-letter strong, .email-letter b { font-weight:bold; }
+    .email-body em, .email-body i, .email-letter em, .email-letter i { font-style:italic; }
+    .email-body a, .email-letter a { color:{{ FG }}; text-decoration:underline; }
+    .email-body hr, .email-letter hr { border:0; border-top:1px solid {{ RULE }}; margin:24px 0; }
+    .email-body ul, .email-body ol, .email-letter ul, .email-letter ol { margin:12px 0 0 0; padding:0 22px 0 0; text-align:right; }
+    .email-body li, .email-letter li { margin:0 0 4px 0; }
+    .email-body h1, .email-body h2, .email-body h3,
+    .email-letter h1, .email-letter h2, .email-letter h3 { margin:0 0 12px 0; font-weight:bold; color:{{ HEADING }}; line-height:1.5; }
+    .email-body h1, .email-letter h1 { font-size:18px; }
+    .email-body h2, .email-letter h2 { font-size:16px; }
+    .email-body h3, .email-letter h3 { font-size:14px; }
+    .email-body img, .email-letter img { max-width:100%; height:auto; margin:12px 0; }
+
+    {# --- free text next to the rows: the centred note ---------------
+       32px below the rows in the design; the table's own 8px spacing
+       supplies the rest. #}
+    .email-body p { margin:24px 0 0 0; font-size:14px; line-height:24px; color:{{ NOTE_FG }}; text-align:center; }
+    .email-body p:first-child { margin-top:0; }
+
+    {# --- label/value rows -------------------------------------------
+       Each row is its own rounded grey bar with an 8px gap; a separated
+       table with `border-spacing: 0 8px` reproduces that. Outlook ignores
+       border-spacing and renders the rows flush — accepted.
+       GFM forces a header row, so `th` is styled exactly like `td`.
+       RTL: first-child is the LABEL on the right, bold; value sits left. #}
+    .email-body table { width:100%; border-collapse:separate; border-spacing:0 8px; margin:0; direction:rtl; }
+    .email-body th, .email-body td {
+      background-color:{{ ROW_BG }}; padding:16px; font-size:14px; line-height:20px;
+      color:{{ FG }}; vertical-align:middle; border:0;
+    }
+    .email-body th:first-child, .email-body td:first-child {
+      border-radius:0 8px 8px 0; text-align:right; font-weight:bold; width:45%;
+    }
+    .email-body th:last-child, .email-body td:last-child {
+      border-radius:8px 0 0 8px; text-align:left; font-weight:500;
+    }
+    {# The editor wraps each cell in <p>; it must not pick up the note style. #}
+    .email-body th p, .email-body td p { margin:0; font-size:14px; line-height:20px; color:{{ FG }}; text-align:inherit; }
+
+    {# --- the warning banner ----------------------------------------
+       `> ...` in the body. The shell rewrites the blockquote into
+       table.warn (see WARN_OPEN below): icon cell on the right, text cell
+       beside it. Figma 39:881: #FDE68A, radius 8, 16px inset, 20px icon,
+       8px gap. Selectors outrank the `.email-body table/td` row rules, and
+       the same values are inline on the elements as well. #}
+    .email-body table.warn, .email-letter table.warn {
+      width:100%; border-collapse:separate; border-spacing:0; margin:0 0 4px 0; direction:rtl;
+    }
+    .email-body table.warn:first-child { margin-top:8px; }
+    .email-body p + table.warn, .email-body table + table.warn { margin-top:24px; }
+    .email-letter table.warn { margin:0 0 12px 0; }
+    .email-body td.warn-icon, .email-letter td.warn-icon {
+      width:20px; padding:16px 16px 16px 0; vertical-align:top; text-align:right;
+      background-color:{{ WARN_BG }}; border-radius:0 8px 8px 0; font-size:0; line-height:0;
+    }
+    .email-body td.warn-text, .email-letter td.warn-text {
+      padding:16px 8px 16px 16px; vertical-align:top; text-align:right;
+      background-color:{{ WARN_BG }}; border-radius:8px 0 0 8px;
+      font-size:14px; line-height:20px; font-weight:500; color:{{ WARN_FG }};
+    }
+    .email-body td.warn-solo, .email-letter td.warn-solo { padding:16px; border-radius:8px; }
+    .email-body td.warn-icon img, .email-letter td.warn-icon img { display:block; width:20px; height:20px; margin:0; }
+    .email-body td.warn-text p, .email-letter td.warn-text p {
+      margin:0; font-size:14px; line-height:20px; font-weight:500; color:{{ WARN_FG }}; text-align:right;
+    }
+    .email-body td.warn-text p + p, .email-letter td.warn-text p + p { margin-top:8px; }
+
+    {# --- the letter card (no rows) ---------------------------------- #}
+    .email-letter p { margin:0 0 4px 0; font-size:14px; line-height:24px; color:{{ HEADING }}; text-align:right; }
+    .email-letter p:first-child { margin-bottom:20px; line-height:20px; }
+    .email-letter p:last-child { margin-bottom:0; }
+
+    {# --- code fences ------------------------------------------------
+       NOT the OTP code — that is the `code` field. Only a fence the PM
+       types into the body, so it degrades to something presentable. #}
+    .email-body pre, .email-letter pre {
+      margin:12px 0 0 0; padding:16px; background-color:{{ ROW_BG }};
+      border-radius:8px; text-align:center; direction:ltr;
+    }
+    .email-body pre code, .email-letter pre code {
+      font-family:{{ FONT }}; font-size:20px; font-weight:bold;
+      letter-spacing:-0.6px; color:{{ FG }}; background:none; padding:0;
+    }
+    .email-body code, .email-letter code {
+      font-family:{{ FONT }}; background-color:{{ ROW_BG }};
+      padding:2px 6px; border-radius:4px; font-size:13px;
+    }
+
+    {# ==================================================================
+       MOBILE — no `display:block` on any <td>: a block cell escapes the
+       card. Columns shrink by percentage instead.
+       ================================================================== #}
+    @media only screen and (max-width:620px) {
+      .sm-full    { width:100% !important; max-width:100% !important; }
+      .sm-px      { padding-left:16px !important; padding-right:16px !important; }
+      .sm-nav     { display:none !important; }
+      .sm-title   { font-size:20px !important; line-height:28px !important; letter-spacing:-0.4px !important; }
+      .sm-subtitle{ font-size:13px !important; line-height:20px !important; }
+      .sm-card    { padding:24px 16px !important; }
+      .sm-code-label { font-size:24px !important; line-height:32px !important; }
+
+      .app-link   { padding:12px 2px !important; }
+      .app-label  { font-size:10px !important; }
+
+      .email-body th, .email-body td { padding:12px !important; font-size:13px !important; }
+      .email-body th p, .email-body td p { font-size:13px !important; }
+      .email-body th:first-child, .email-body td:first-child { width:40% !important; }
+
+      /* The warning banner is a table in the body too, so the row rules
+         above reach its cells: the icon cell took the 40% label width and
+         squeezed the text into half the banner. Same specificity, later, so
+         these win. The 12px inset matches the rows; the 8px gap stays. */
+      .email-body td.warn-icon, .email-letter td.warn-icon { width:20px !important; padding:12px 12px 12px 0 !important; }
+      .email-body td.warn-text, .email-letter td.warn-text { width:auto !important; padding:12px 8px 12px 12px !important; }
+      .email-body td.warn-solo, .email-letter td.warn-solo { padding:12px !important; }
+    }
+  </style>
+</head>
+
+<body style="margin:0; padding:0; background-color:#FFFFFF;">
+
+  {# Inbox preview line — hidden in the email, shown next to the subject. #}
+  <div style="display:none; font-size:1px; color:#FFFFFF; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;">
+    {{ preheader | default((title ~ ': ' ~ OTP) if OTP else subject, true) }}
+    &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="background-color:#FFFFFF;">
+    <tr>
+      <td align="center" style="padding:0;">
+
+        <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" class="sm-full" width="600" cellpadding="0" cellspacing="0" border="0"
+               style="width:600px; max-width:600px; background-color:#FFFFFF;">
+
+          {# ==========================================================
+             HEADER — identical in all 15
+             black bar · mark + brand right · nav + light pill left
+             ========================================================== #}
+          <tr>
+            <td class="sm-px" height="80" bgcolor="{{ HEADER_BG }}"
+                style="height:80px; padding:0 40px; background-color:{{ HEADER_BG }}; vertical-align:middle;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="right" style="vertical-align:middle; white-space:nowrap;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right">
+                      <tr>
+                        {% if LOGO_SRC %}
+                          <td style="vertical-align:middle; padding:0 0 0 12px;">
+                            <img src="{{ LOGO_SRC }}" width="32" height="32" alt=""
+                                 style="display:block; width:32px; height:32px;" />
+                          </td>
+                        {% endif %}
+                        <td style="vertical-align:middle; font-family:{{ FONT }}; font-size:18px; line-height:28px;
+                                   font-weight:bold; color:#FFFFFF; white-space:nowrap;">{{ settings.brand_name }}</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="left" style="vertical-align:middle;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left">
+                      <tr>
+                        {% for link in settings.nav_links %}
+                          <td class="sm-nav" style="padding:0 0 0 24px; vertical-align:middle; white-space:nowrap;">
+                            <a href="{{ link.url }}"
+                               style="font-family:{{ FONT }}; font-size:14px; line-height:20px; font-weight:500; color:{{ NAV_FG }}; text-decoration:none;">{{ link.label }}</a>
+                          </td>
+                        {% endfor %}
+                        {% if settings.dashboard_cta %}
+                          <td style="vertical-align:middle;">
+                            {# Light pill. Outlook squares the corners; accepted. #}
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                {# Font size and line height on the cell too: left to
+                                   inherit, the cell's line box is built from the
+                                   client's own 15px font and the label sits low. #}
+                                <td bgcolor="{{ PILL_BG }}" height="20"
+                                    style="background-color:{{ PILL_BG }}; border-radius:8px; padding:6px 12px; height:20px; vertical-align:middle; font-family:{{ FONT }}; font-size:12px; line-height:16px; mso-line-height-rule:exactly;">
+                                  <a href="{{ settings.dashboard_cta.url }}"
+                                     style="font-family:{{ FONT }}; font-size:12px; line-height:16px; font-weight:500; color:{{ NOTE_FG }}; text-decoration:none; white-space:nowrap;">{{ settings.dashboard_cta.label }}</a>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        {% endif %}
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          {# ==========================================================
+             TITLE BLOCK — icon right, title + subtitle beside it,
+             then a hairline. 40px below the header.
+             ========================================================== #}
+          <tr>
+            <td class="sm-px" style="padding:40px 40px 0 40px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right" dir="rtl">
+                <tr>
+                  {# Icon FIRST, so RTL puts it at the far right. The status
+                     badge is baked into the PNG — `variant` adds nothing. #}
+                  {% if ICON_SRC %}
+                    <td width="40" style="width:40px; padding:0 0 0 12px; vertical-align:middle;">
+                      <img src="{{ ICON_SRC }}" width="40" height="40" alt=""
+                           style="display:block; width:40px; height:40px;" />
+                    </td>
+                  {% endif %}
+                  <td align="right" style="vertical-align:middle; text-align:right;">
+                    <div class="sm-title"
+                         style="font-family:{{ FONT }}; font-size:24px; line-height:32px; font-weight:bold;
+                                color:{{ HEADING }}; letter-spacing:-0.6px; margin:0;">{{ title }}</div>
+                    {% if subtitle %}
+                      <div class="sm-subtitle"
+                           style="font-family:{{ FONT }}; font-size:14px; line-height:20px; font-weight:500;
+                                  color:{{ FG }}; margin:8px 0 0 0;">{{ subtitle }}</div>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="sm-px" style="padding:16px 40px 0 40px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td height="1" style="height:1px; background-color:{{ RULE }}; font-size:0; line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          {# ==========================================================
+             OTP CARD — only when `code` is set. 24px below the hairline.
+             The pill is a fixed 222px, centred, as designed.
+             ========================================================== #}
+          {% if OTP %}
+            <tr>
+              <td class="sm-px" style="padding:24px 40px 0 40px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="sm-card" align="center" bgcolor="{{ CARD_BG }}"
+                        style="background-color:{{ CARD_BG }}; border-radius:16px; padding:40px; text-align:center;">
+                      <div class="sm-code-label"
+                           style="font-family:{{ FONT }}; font-size:30px; line-height:36px; font-weight:bold;
+                                  color:{{ HEADING }}; letter-spacing:-0.75px; margin:0 0 14px 0;">{{ settings.code_label | default('رمز یکبار مصرف', true) }}</div>
+                      <table role="presentation" width="222" cellpadding="0" cellspacing="0" border="0" align="center"
+                             style="width:222px; max-width:100%;">
+                        <tr>
+                          <td align="center" bgcolor="{{ CODE_BG }}"
+                              style="background-color:{{ CODE_BG }}; border-radius:8px; padding:16px; text-align:center; white-space:nowrap;">
+                            <span dir="ltr"
+                                  style="font-family:{{ FONT }}; font-size:20px; line-height:28px; font-weight:bold;
+                                         color:{{ FG }}; letter-spacing:-0.6px;">{{ OTP }}</span>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          {% endif %}
+
+          {# ==========================================================
+             BODY — THE EDITABLE SLOT
+             `body` is already HTML and already token-substituted. `| safe`
+             is correct ONLY because every runtime value was escaped and the
+             markdown pass ran with raw HTML disabled.
+             Skipped entirely when empty (OTP).
+             ========================================================== #}
+          {% if IS_LETTER %}
+            <tr>
+              <td class="sm-px" style="padding:24px 40px 0 40px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="email-letter sm-card" dir="rtl" bgcolor="{{ CARD_BG }}"
+                        style="background-color:{{ CARD_BG }}; border-radius:16px; padding:40px;
+                               font-family:{{ FONT }}; font-size:14px; line-height:24px; color:{{ HEADING }}; text-align:right;">
+                      {{ BODY_HTML | safe }}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          {% elif HAS_BODY %}
+            {# 24px below the hairline in the design; the rows' 8px border
+               spacing supplies the rest. #}
+            <tr>
+              <td class="email-body sm-px" dir="rtl"
+                  style="padding:16px 40px 0 40px; font-family:{{ FONT }}; font-size:14px; line-height:20px; color:{{ FG }}; text-align:right;">
+                {{ BODY_HTML | safe }}
+              </td>
+            </tr>
+          {% endif %}
+
+          {# Divider between the content and the footer, 40px each side.
+             A body ending in rows already contributes the table's 8px. #}
+          {%- set ENDS_IN_ROWS = HAS_BODY and not IS_LETTER and (body | trim).endswith('</table>') %}
+          <tr>
+            <td class="sm-px" style="padding:{{ 32 if ENDS_IN_ROWS else 40 }}px 40px 0 40px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr><td height="1" style="height:1px; background-color:{{ RULE_SOFT }}; font-size:0; line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+
+          {# ==========================================================
+             FOOTER — identical in all 15
+             ========================================================== #}
+          <tr>
+            <td class="sm-px" align="right" style="padding:40px 40px 0 40px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right">
+                <tr>
+                  {% if FOOTER_LOGO_SRC %}
+                    <td style="vertical-align:middle; padding:0 0 0 8px;">
+                      <img src="{{ FOOTER_LOGO_SRC }}" width="20" height="20" alt=""
+                           style="display:block; width:20px; height:20px;" />
+                    </td>
+                  {% endif %}
+                  <td style="vertical-align:middle; font-family:{{ FONT }}; font-size:16px; line-height:24px;
+                             font-weight:bold; color:{{ MUTED_FG }}; white-space:nowrap;">{{ settings.brand_name }}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          {# --- contact lines. Icon sits at the right (start) in RTL. --- #}
+          <tr>
+            <td class="sm-px" style="padding:10px 40px 0 40px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl">
+                {% set icons = settings.icons | default({}, true) %}
+                {% set contact_lines = [
+                     ('tel:'   ~ (settings.support_phone | default('')), settings.support_phone, 'ltr', icons.phone),
+                     ('mailto:'~ (settings.support_email | default('')), settings.support_email, 'ltr', icons.mail),
+                     (none, settings.address,    'rtl', icons.address),
+                     (none, settings.hours_note, 'rtl', icons.hours)
+                   ] %}
+                {# 6px above and below each line: 16px from the brand row,
+                   12px between lines, as designed. #}
+                {% for href, text, direction, icon in contact_lines %}
+                  {% if text %}
+                    <tr>
+                      {# With no icon the column still holds its width, so the
+                         lines stay aligned. #}
+                      <td width="28" align="right" style="width:28px; padding:6px 0;">
+                        {% set icon_src = asset(icon) | trim %}{% if icon_src %}
+                          <img src="{{ icon_src }}" width="20" height="20" alt=""
+                               style="display:block; width:20px; height:20px;" />
+                        {% else %}&nbsp;{% endif %}
+                      </td>
+                      <td align="right" style="padding:6px 0; text-align:right;">
+                        <span dir="{{ direction }}"
+                              style="font-family:{{ FONT }}; font-size:12px; line-height:16px; font-weight:500; color:{{ MUTED_FG }};">
+                          {%- if href %}<a href="{{ href }}" style="color:{{ MUTED_FG }}; text-decoration:none;">{{ text }}</a>{% else %}{{ text }}{% endif -%}
+                        </span>
+                      </td>
+                    </tr>
+                  {% endif %}
+                {% endfor %}
+              </table>
+            </td>
+          </tr>
+
+          {# --- app links: four cards, 8px apart --- #}
+          {% if settings.app_links %}
+            <tr>
+              <td class="sm-px" style="padding:10px 36px 0 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl">
+                  <tr>
+                    {% set app_width = (100 / (settings.app_links | length)) | round(2) %}
+                    {% for link in settings.app_links %}
+                      <td align="center" width="{{ app_width }}%" style="width:{{ app_width }}%; padding:0 4px; vertical-align:top;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                          <tr>
+                            {# The whole card is the link: the padding lives on the
+                               block-level <a>, not the cell, so a tap anywhere on
+                               the card follows it. Outlook ignores padding on <a>;
+                               it reads `mso-padding-alt` on the cell instead.
+                               The link carries its own font size and line height so
+                               the label's line box is 16px, not the client's 15px
+                               default — that is what kept the label off centre.
+                               The icon is painted the card colour: Outlook.com gives
+                               linked images a hover background, which otherwise shows
+                               as a grey square behind the glyph. #}
+                            <td class="app-card" align="center" bgcolor="{{ CARD_BG }}"
+                                style="background-color:{{ CARD_BG }}; border-radius:8px; padding:0; mso-padding-alt:16px 4px; text-align:center;">
+                              <a class="app-link" href="{{ link.url }}"
+                                 style="display:block; padding:16px 4px; border-radius:8px; text-decoration:none; text-align:center; font-family:{{ FONT }}; font-size:12px; line-height:16px;">
+                                {% set icon_src = asset(link.icon_url) | trim %}
+                                {% if icon_src %}
+                                  <img src="{{ icon_src }}" width="20" height="20" alt=""
+                                       style="display:block; width:20px; height:20px; margin:0 auto 8px auto; background-color:{{ CARD_BG }};" />
+                                {% endif %}
+                                <span class="app-label"
+                                      style="font-family:{{ FONT }}; font-size:12px; line-height:16px; font-weight:500; color:{{ MUTED_FG }}; white-space:nowrap;">{{ link.label }}</span>
+                              </a>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    {% endfor %}
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          {% endif %}
+
+          {# --- social icons: four 36px circles spread over 272px --- #}
+          {% if settings.social_links %}
+            <tr>
+              <td class="sm-px" align="center" style="padding:16px 40px 0 40px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                  <tr>
+                    {% for link in settings.social_links %}
+                      {# 41px gaps: 4 × 36 + 3 × 41 ≈ the design's 272px row. #}
+                      {% if not loop.first %}<td width="41" style="width:41px; font-size:0; line-height:0;">&nbsp;</td>{% endif %}
+                      <td width="36" align="center" style="width:36px; vertical-align:middle;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                          <tr>
+                            <td class="dm-circle" width="36" height="36" align="center" bgcolor="{{ CIRCLE_BG }}"
+                                style="width:36px; height:36px; background-color:{{ CIRCLE_BG }}; border-radius:18px; padding:0; font-size:0; line-height:0;">
+                              {# Image and link rounded and painted too: Outlook.com
+                                 gives linked images a hover background, which on a
+                                 bare <img> is a sharp square over the circle. #}
+                              <a href="{{ link.url }}" style="text-decoration:none; display:block; width:36px; height:36px; border-radius:18px;">
+                                {% set icon_src = asset(link.icon_url) | trim %}
+                                {% if icon_src %}
+                                  <img src="{{ icon_src }}" width="36" height="36" alt="{{ link.label }}"
+                                       style="display:block; width:36px; height:36px; border-radius:18px; background-color:{{ CIRCLE_BG }};" />
+                                {% else %}
+                                  <span style="font-family:{{ FONT }}; font-size:12px; color:{{ MUTED_FG }};">{{ link.label }}</span>
+                                {% endif %}
+                              </a>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    {% endfor %}
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          {% endif %}
+
+          {# --- security note, 40px below the footer --- #}
+          {% if settings.security_note %}
+            <tr>
+              <td class="sm-px" align="center"
+                  style="padding:40px 40px 40px 40px; font-family:{{ FONT }}; font-size:12px; line-height:16px;
+                         font-weight:500; color:{{ MUTED_FG }}; text-align:center;">
+                {{ settings.security_note }}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td height="40" style="height:40px; font-size:0; line-height:0;">&nbsp;</td></tr>
+          {% endif %}
+
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

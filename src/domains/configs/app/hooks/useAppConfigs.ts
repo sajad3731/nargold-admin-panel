@@ -1,0 +1,20 @@
+import { useGetAppConfigApiV1AdminAppConfigsAppConfigUuidGet } from '@/api/generated/api';
+
+import { mapSearchAppConfigs } from '@/domains/configs/app/mappers/search-app-configs.mapper';
+
+export type OriginalQueryOptions = Parameters<
+  typeof useGetAppConfigApiV1AdminAppConfigsAppConfigUuidGet
+>;
+
+export const useAppConfigs = (
+  id?: OriginalQueryOptions[0] | null,
+  options?: OriginalQueryOptions[1]
+) =>
+  useGetAppConfigApiV1AdminAppConfigsAppConfigUuidGet(id || '', {
+    query: {
+      queryKey: ['app-configs', 'app-config', id],
+      ...options?.query,
+      select: (data) => mapSearchAppConfigs(data),
+      enabled: Boolean(id),
+    },
+  });

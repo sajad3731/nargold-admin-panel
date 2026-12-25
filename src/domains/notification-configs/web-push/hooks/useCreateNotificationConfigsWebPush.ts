@@ -1,0 +1,46 @@
+import type { UseMutationOptions } from '@tanstack/react-query';
+import type { WebPushConfigOutputDTOV1 } from '@/api/generated/api';
+
+import { useMutation } from '@tanstack/react-query';
+
+import { createWebPushConfigApiV1AdminNotificationConfigsWebPushPost } from '@/api/generated/api';
+
+import {
+  mapCreateNotificationConfigsWebPushInput,
+  type MappedCreateNotificationConfigsWebPushInput,
+} from '@/domains/notification-configs/web-push/mappers/create-notification-configs-web-push.mapper';
+
+type OnSuccessCallback = (
+  data: WebPushConfigOutputDTOV1,
+  variables: MappedCreateNotificationConfigsWebPushInput,
+  context: unknown
+) => void;
+
+type UseCreateNotificationConfigsOptions = Omit<
+  UseMutationOptions<
+    WebPushConfigOutputDTOV1,
+    any,
+    MappedCreateNotificationConfigsWebPushInput,
+    unknown
+  >,
+  'mutationKey' | 'mutationFn' | 'onSuccess'
+>;
+
+export const useCreateNotificationConfigsWebPush = (
+  onSuccess?: OnSuccessCallback,
+  signal?: AbortSignal,
+  options?: UseCreateNotificationConfigsOptions
+) =>
+  // Creates a brand-new channel config: there is no cached detail to refresh,
+  // and the list is invalidated once by the modal after the save settles.
+  useMutation<WebPushConfigOutputDTOV1, any, MappedCreateNotificationConfigsWebPushInput, unknown>({
+    mutationKey: ['createWebPushConfigApiV1AdminNotificationConfigsWebPushPost'],
+    mutationFn: (rawData: MappedCreateNotificationConfigsWebPushInput) => {
+      const data = mapCreateNotificationConfigsWebPushInput(rawData);
+      return createWebPushConfigApiV1AdminNotificationConfigsWebPushPost(data, signal);
+    },
+    onSuccess: (data, variables, context) => {
+      onSuccess?.(data, variables, context);
+    },
+    ...options,
+  });

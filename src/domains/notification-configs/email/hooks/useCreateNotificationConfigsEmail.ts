@@ -1,0 +1,44 @@
+import type { UseMutationOptions } from '@tanstack/react-query';
+import type { EmailConfigOutputDTOV1 } from '@/api/generated/api';
+
+import { useMutation } from '@tanstack/react-query';
+
+import { createEmailConfigApiV1AdminNotificationConfigsEmailPost } from '@/api/generated/api';
+
+import {
+  mapCreateNotificationConfigsEmailInput,
+  type MappedCreateNotificationConfigsEmailInput,
+} from '@/domains/notification-configs/email/mappers/create-notification-configs-email.mapper';
+
+type OnSuccessCallback = (
+  data: EmailConfigOutputDTOV1,
+  variables: MappedCreateNotificationConfigsEmailInput,
+  context: unknown
+) => void;
+
+type UseCreateNotificationConfigsOptions = Omit<
+  UseMutationOptions<
+    EmailConfigOutputDTOV1,
+    any,
+    MappedCreateNotificationConfigsEmailInput,
+    unknown
+  >,
+  'mutationKey' | 'mutationFn' | 'onSuccess'
+>;
+
+export const useCreateNotificationConfigsEmail = (
+  onSuccess?: OnSuccessCallback,
+  signal?: AbortSignal,
+  options?: UseCreateNotificationConfigsOptions
+) =>
+  useMutation<EmailConfigOutputDTOV1, any, MappedCreateNotificationConfigsEmailInput, unknown>({
+    mutationKey: ['createEmailConfigApiV1AdminNotificationConfigsEmailPost'],
+    mutationFn: (rawData: MappedCreateNotificationConfigsEmailInput) => {
+      const data = mapCreateNotificationConfigsEmailInput(rawData);
+      return createEmailConfigApiV1AdminNotificationConfigsEmailPost(data, signal);
+    },
+    onSuccess: (data, variables, context) => {
+      onSuccess?.(data, variables, context);
+    },
+    ...options,
+  });

@@ -1,0 +1,49 @@
+import type { UseMutationOptions } from '@tanstack/react-query';
+import type {
+  BodyCompleteManualFiatWithdrawApiV1AdminFiatWithdrawalsFiatWithdrawUuidCompleteManualPatch,
+  FiatWithdrawOutputDTOV1,
+} from '@/api/generated/api';
+
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+
+import { completeManualFiatWithdrawApiV1AdminFiatWithdrawalsFiatWithdrawUuidCompleteManualPatch } from '@/api/generated/api';
+
+/** The body the endpoint takes, plus the withdrawal it is sent for. */
+export interface CompleteManualFiatWithdrawInput extends BodyCompleteManualFiatWithdrawApiV1AdminFiatWithdrawalsFiatWithdrawUuidCompleteManualPatch {
+  id: string;
+}
+
+type OnSuccessCallback = (
+  data: FiatWithdrawOutputDTOV1,
+  variables: CompleteManualFiatWithdrawInput,
+  context: unknown
+) => void;
+
+type UseCompleteManualFiatWithdrawOptions = Omit<
+  UseMutationOptions<FiatWithdrawOutputDTOV1, any, CompleteManualFiatWithdrawInput, unknown>,
+  'mutationKey' | 'mutationFn' | 'onSuccess'
+>;
+
+export const useCompleteManualFiatWithdraw = (
+  onSuccess?: OnSuccessCallback,
+  signal?: AbortSignal,
+  options?: UseCompleteManualFiatWithdrawOptions
+) => {
+  const queryClient = useQueryClient();
+
+  return useMutation<FiatWithdrawOutputDTOV1, any, CompleteManualFiatWithdrawInput, unknown>({
+    mutationKey: ['fiatCompleteManualFiatWithdraw'],
+    mutationFn: ({ id, ...data }) =>
+      completeManualFiatWithdrawApiV1AdminFiatWithdrawalsFiatWithdrawUuidCompleteManualPatch(
+        id,
+        data,
+        signal
+      ),
+    onSuccess: (data, variables, context) => {
+      onSuccess?.(data, variables, context);
+      // Invalidate all search queries
+      queryClient.invalidateQueries({ queryKey: ['withdrawals'] });
+    },
+    ...options,
+  });
+};

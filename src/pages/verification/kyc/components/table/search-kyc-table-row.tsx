@@ -1,0 +1,158 @@
+import type { MappedSearchKyc } from '@/domains/verification/kyc/mappers/search-kyc.mapper';
+import type { FC } from 'react';
+
+import { Copy } from 'lucide-react';
+
+import { Button, Stack, TableCell, TableRow, Tooltip, Typography, useTheme } from '@mui/material';
+
+import { toJalali } from '@/utils/date';
+
+import { useTranslate } from '@/locales';
+
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+
+import type { KYCAssessStatusType } from '@/api/generated/api';
+import { TChip } from '@/components/translated-chip';
+import { UsernameLink } from '@/components/username-link';
+import { KycAccessStatusChipMapper } from '@/constants/chips';
+
+// ----------------------------------------------------------------------
+
+type SearchKycTableRowProps = {
+  rowNumber: number;
+  row: MappedSearchKyc;
+  selected?: boolean;
+  onSelectRow?: () => void;
+  onRowAction?: () => void;
+  nationalCardStatus?: KYCAssessStatusType | null;
+  commitmentStatus?: KYCAssessStatusType | null;
+  isAllRequiredState?: boolean;
+  onNationalCardClicked?: () => void;
+  onCommitmentClicked?: () => void;
+  onVerificationClicked?: () => void;
+};
+
+export const SearchKycTableRow: FC<SearchKycTableRowProps> = ({
+  rowNumber,
+  row,
+  selected,
+  onRowAction,
+  nationalCardStatus,
+  commitmentStatus,
+  isAllRequiredState,
+  onNationalCardClicked,
+  onCommitmentClicked,
+  onVerificationClicked,
+}) => {
+  const theme = useTheme();
+  const { t } = useTranslate('common');
+  const { copy } = useCopyToClipboard();
+
+  const uuidBtnRender = () => (
+    <Tooltip title={t('copy-uuid')}>
+      <Button
+        size="small"
+        sx={{ padding: 0, fontWeight: 'medium' }}
+        variant="soft"
+        color="info"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          copy(row.id);
+        }}
+        startIcon={<Copy size={15} color={theme.palette.info.main} />}
+      >
+        {t('uuid')}
+      </Button>
+    </Tooltip>
+  );
+
+  return (
+    <TableRow hover selected={selected} aria-checked={selected} tabIndex={-1} onClick={onRowAction}>
+      {/* ردیف */}
+      <TableCell align="left">
+        <Typography variant="body2">{rowNumber}</Typography>
+      </TableCell>
+      {/* نام و نام خانوادگی */}
+      <TableCell align="left">
+        <UsernameLink firstName={row.firstName} lastName={row.lastName} id={row.id} tooltip />
+      </TableCell>
+      {/* شماره موبایل */}
+      <TableCell align="left">
+        <Typography variant="body2" dir="ltr">
+          {row.phone}
+        </Typography>
+      </TableCell>
+      {/* کدملی */}
+      <TableCell align="left">
+        <Typography variant="body2" dir="ltr">
+          {row.nationalCode}
+        </Typography>
+      </TableCell>
+      {/* تاریخ درخواست */}
+      <TableCell align="left">
+        <Typography variant="body2">{toJalali(row?.createdAt)}</Typography>
+      </TableCell>
+      {/* عملیات */}
+      {!isAllRequiredState ? (
+        <TableCell>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'end',
+              gap: 0.5,
+            }}
+          >
+            <Button
+              size="small"
+              sx={{ padding: 0, fontWeight: 'medium' }}
+              variant="soft"
+              color="info"
+              onClick={onNationalCardClicked}
+            >
+              {t('national-card')}
+            </Button>
+            {row.commitmentStatus !== 'APPROVED' && (
+              <Button
+                size="small"
+                sx={{ padding: 0, fontWeight: 'medium' }}
+                variant="soft"
+                color="info"
+                onClick={onCommitmentClicked}
+              >
+                {t('commitment')}
+              </Button>
+            )}
+            {uuidBtnRender()}
+            <Button
+              size="small"
+              sx={{ padding: '0 8px' }}
+              variant="contained"
+              onClick={onVerificationClicked}
+            >
+              {t('authentication-verification')}
+            </Button>
+          </Stack>
+        </TableCell>
+      ) : (
+        <>
+          {/* تصویر کارت ملی */}
+          <TableCell align="left">
+            {nationalCardStatus ? (
+              <TChip {...KycAccessStatusChipMapper[nationalCardStatus]} />
+            ) : (
+              '-'
+            )}
+          </TableCell>
+          {/* تصویر تعهدنامه */}
+          <TableCell align="left">
+            {commitmentStatus ? <TChip {...KycAccessStatusChipMapper[commitmentStatus]} /> : '-'}
+          </TableCell>
+          {/* عملیات */}
+          <TableCell>{uuidBtnRender()}</TableCell>
+        </>
+      )}
+    </TableRow>
+  );
+};

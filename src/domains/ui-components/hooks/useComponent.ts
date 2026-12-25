@@ -1,0 +1,16 @@
+import { useGetUiComponentConfigApiV1AdminUiComponentConfigsUiComponentConfigUuidGet } from '@/api/generated/api';
+
+import { mapUiComponent } from '@/domains/ui-components/mappers/component.mapper';
+
+type OriginalQueryOptions = Parameters<
+  typeof useGetUiComponentConfigApiV1AdminUiComponentConfigsUiComponentConfigUuidGet
+>;
+
+export const useUiComponent = (id?: string | null, options?: OriginalQueryOptions[1]) =>
+  useGetUiComponentConfigApiV1AdminUiComponentConfigsUiComponentConfigUuidGet(id ?? '', {
+    query: {
+      ...options?.query,
+      select: (data) => mapUiComponent(data),
+      enabled: Boolean(id),
+    },
+  });

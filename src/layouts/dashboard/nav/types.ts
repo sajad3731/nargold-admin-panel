@@ -1,0 +1,60 @@
+import type { Theme, SxProps } from '@mui/material/styles';
+import type { ButtonBaseProps } from '@mui/material/ButtonBase';
+import type { Domain } from '@/auth/roles';
+
+// ----------------------------------------------------------------------
+
+/**
+ * Item
+ */
+export type NavItemStateProps = {
+  open?: boolean;
+  active?: boolean;
+};
+
+export type NavItemOptionsProps = {
+  subItem?: boolean;
+  hasChild?: boolean;
+  externalLink?: boolean;
+};
+
+export type NavItemDataProps = {
+  disabled?: boolean;
+  path: string;
+  title: string;
+  icon?: string | React.ReactNode;
+  deepMatch?: boolean;
+  /** Domain required to see this item. Filtered out by UseNavData when absent. */
+  domain?: Domain;
+  children?: {
+    subheader?: string;
+    items: { title: string; path: string; domain?: Domain }[];
+  }[];
+};
+
+export type NavItemProps = ButtonBaseProps &
+  NavItemDataProps &
+  NavItemStateProps &
+  NavItemOptionsProps;
+
+/**
+ * List
+ */
+export type NavListProps = React.ComponentProps<'li'> & {
+  sx?: SxProps<Theme>;
+  data: NavItemDataProps;
+};
+
+export type NavSubListProps = React.ComponentProps<'li'> & {
+  sx?: SxProps<Theme>;
+  subheader?: string;
+  data: NavItemDataProps[];
+};
+
+/**
+ * Main
+ */
+export type NavMainProps = {
+  sx?: SxProps<Theme>;
+  data: NavItemDataProps[];
+};

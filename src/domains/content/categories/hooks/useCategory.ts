@@ -1,0 +1,20 @@
+import { useGetCoinCategoryApiV1AdminContentCategoriesCategoryUuidGet } from '@/api/generated/api';
+
+import { mapCoinCategory } from '@/domains/content/categories/mappers/search-categories.mapper';
+
+export type OriginalQueryOptions = Parameters<
+  typeof useGetCoinCategoryApiV1AdminContentCategoriesCategoryUuidGet
+>;
+
+export const useCategory = (
+  id?: OriginalQueryOptions[0] | null,
+  options?: OriginalQueryOptions[1]
+) =>
+  useGetCoinCategoryApiV1AdminContentCategoriesCategoryUuidGet(id || '', {
+    query: {
+      queryKey: ['content-categories', 'category', id],
+      ...options?.query,
+      select: (data) => mapCoinCategory(data),
+      enabled: Boolean(id),
+    },
+  });

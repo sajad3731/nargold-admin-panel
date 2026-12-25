@@ -1,0 +1,259 @@
+import type {
+  TypeAction,
+  PaletteColor,
+  ColorSystemOptions,
+  PaletteColorChannel,
+} from '@mui/material/styles';
+import type { SchemesRecord } from '@/theme/types';
+
+import { varAlpha, hexToRgbChannel, createPaletteChannel } from 'minimal-shared/utils';
+
+import { opacity } from './opacity';
+import { themeConfig } from '@/theme/theme-config';
+
+// ----------------------------------------------------------------------
+
+/**
+ * TypeScript extension for MUI theme augmentation.
+ * @to {@link file://./../extend-theme-types.d.ts}
+ */
+
+// Keys for core palette colors
+export type PaletteColorKey = 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error';
+export type CommonColorsKeys = 'black' | 'white';
+
+// Palette color without channels
+export type PaletteColorNoChannels = Omit<PaletteColor, 'lighterChannel' | 'darkerChannel'>;
+
+// Palette color with channels
+export type PaletteColorWithChannels = PaletteColor & PaletteColorChannel;
+
+// Extended palette color shades
+export type PaletteColorExtend = {
+  lighter: string;
+  darker: string;
+  lighterChannel: string;
+  darkerChannel: string;
+};
+
+// Extended common colors
+export type CommonColorsExtend = {
+  whiteChannel: string;
+  blackChannel: string;
+};
+
+// Extended text colors
+export type TypeTextExtend = {
+  disabledChannel: string;
+};
+
+// Extended background colors
+export type TypeBackgroundExtend = {
+  neutral: string;
+  neutralChannel: string;
+};
+
+// Extended grey colors
+export type GreyExtend = {
+  '50Channel': string;
+  '100Channel': string;
+  '200Channel': string;
+  '300Channel': string;
+  '400Channel': string;
+  '500Channel': string;
+  '600Channel': string;
+  '700Channel': string;
+  '800Channel': string;
+  '900Channel': string;
+};
+
+// Extended palette
+export type PaletteExtend = {
+  shared: {
+    inputOutlined: string;
+    inputUnderline: string;
+    paperOutlined: string;
+    buttonOutlined: string;
+  };
+};
+
+/**
+ * ➤
+ * ➤ ➤ Core palette (primary, secondary, info, success, warning, error, common, grey)
+ * ➤
+ */
+export const primary = createPaletteChannel(themeConfig.palette.primary);
+export const secondary = createPaletteChannel(themeConfig.palette.secondary);
+export const info = createPaletteChannel(themeConfig.palette.info);
+export const success = createPaletteChannel(themeConfig.palette.success);
+export const warning = createPaletteChannel(themeConfig.palette.warning);
+export const error = createPaletteChannel(themeConfig.palette.error);
+export const common = createPaletteChannel(themeConfig.palette.common);
+export const grey = createPaletteChannel(themeConfig.palette.grey);
+
+/**
+ * ➤
+ * ➤ ➤ Text, background, action
+ * ➤
+ */
+export const text = {
+  light: createPaletteChannel({ primary: grey[800], secondary: grey[600], disabled: grey[500] }),
+  dark: createPaletteChannel({ primary: '#FFFFFF', secondary: grey[500], disabled: grey[600] }),
+};
+
+export const background = {
+  light: createPaletteChannel({ paper: '#FFFFFF', default: '#FAFAFA', neutral: grey[200] }),
+  dark: createPaletteChannel({ paper: grey[800], default: grey[900], neutral: '#28323D' }),
+};
+
+export const action = (mode: 'light' | 'dark'): Partial<TypeAction> => ({
+  active: mode === 'light' ? grey[600] : grey[500],
+  hover: varAlpha(grey['500Channel'], 0.08),
+  selected: varAlpha(grey['500Channel'], 0.16),
+  focus: varAlpha(grey['500Channel'], 0.24),
+  disabled: varAlpha(grey['500Channel'], 0.8),
+  disabledBackground: varAlpha(grey['500Channel'], 0.24),
+  hoverOpacity: 0.08,
+  selectedOpacity: 0.08,
+  focusOpacity: 0.12,
+  activatedOpacity: 0.12,
+  disabledOpacity: 0.48,
+});
+
+/**
+ * ➤
+ * ➤ ➤ Extended palette
+ * ➤
+ */
+export const extendPalette: PaletteExtend = {
+  shared: {
+    inputUnderline: varAlpha(grey['500Channel'], opacity.inputUnderline),
+    inputOutlined: varAlpha(grey['500Channel'], 0.2),
+    paperOutlined: varAlpha(grey['500Channel'], 0.16),
+    buttonOutlined: varAlpha(grey['500Channel'], 0.32),
+  },
+};
+
+/**
+ * ➤
+ * ➤ ➤ Base configuration
+ * ➤
+ */
+const basePalette: ColorSystemOptions['palette'] = {
+  primary,
+  secondary,
+  info,
+  success,
+  warning,
+  error,
+  common,
+  grey,
+  divider: varAlpha(grey['500Channel'], 0.2),
+  TableCell: { border: varAlpha(grey['500Channel'], 0.2) },
+  ...extendPalette,
+};
+
+/* **********************************************************************
+ * 📦 Final
+ * **********************************************************************/
+export const palette: SchemesRecord<ColorSystemOptions['palette']> = {
+  light: {
+    ...basePalette,
+    text: text.light,
+    background: background.light,
+    action: action('light'),
+  },
+  dark: {
+    ...basePalette,
+    text: text.dark,
+    background: background.dark,
+    action: action('dark'),
+  },
+};
+
+export const colorKeys: {
+  palette: PaletteColorKey[];
+  common: CommonColorsKeys[];
+} = {
+  palette: ['primary', 'secondary', 'info', 'success', 'warning', 'error'],
+  common: ['black', 'white'],
+};
+
+export const paletteExtensions = {
+  // Action colors
+  action: {
+    hover: varAlpha(hexToRgbChannel(grey[500]), 0.08), // grey با 8% opacity
+    selected: varAlpha(hexToRgbChannel(grey[500]), 0.16), // grey با 16% opacity
+    focus: varAlpha(hexToRgbChannel(grey[500]), 0.24), // grey با 24% opacity
+    disabled: varAlpha(hexToRgbChannel(grey[500]), 0.8), // grey با 80% opacity
+    disabledBgcolor: varAlpha(hexToRgbChannel(grey[500]), 0.24),
+  },
+
+  // Shadow colors
+  shadow: {
+    8: varAlpha(hexToRgbChannel(grey[500]), 0.08),
+    12: varAlpha(hexToRgbChannel(grey[500]), 0.12),
+    16: varAlpha(hexToRgbChannel(grey[500]), 0.16),
+    20: varAlpha(hexToRgbChannel(grey[500]), 0.2),
+    24: varAlpha(hexToRgbChannel(grey[500]), 0.24),
+    48: varAlpha(hexToRgbChannel(grey[500]), 0.48),
+  },
+
+  // Components
+  components: {
+    divider: hexToRgbChannel(grey[200]),
+    backdrop: varAlpha(hexToRgbChannel(grey[900]), 0.48),
+    avatar: {
+      color: hexToRgbChannel(grey[500]),
+      bgcolor: hexToRgbChannel(grey[300]),
+    },
+    input: {
+      filled: varAlpha(hexToRgbChannel(grey[500]), 0.08),
+      underline: varAlpha(hexToRgbChannel(grey[500]), 0.32),
+      outlined: varAlpha(hexToRgbChannel(grey[500]), 0.2),
+    },
+    slider: {
+      marksColor: varAlpha(hexToRgbChannel(grey[500]), 0.48),
+      railBgcolor: varAlpha(hexToRgbChannel(grey[500]), 0.12),
+    },
+    table: {
+      rowHover: varAlpha(hexToRgbChannel(grey[500]), 0.08),
+      rowSelected: varAlpha(hexToRgbChannel(primary.main), 0.08),
+      border: hexToRgbChannel(grey[200]),
+    },
+    paper: {
+      outlined: varAlpha(hexToRgbChannel(grey[500]), 0.16),
+      bgPaperBlur: varAlpha(hexToRgbChannel('#FFFFFF'), 0.9),
+      bgDefaultBlur: varAlpha(hexToRgbChannel('#FFFFFF'), 0.9),
+    },
+    button: {
+      outlined: varAlpha(hexToRgbChannel(grey[500]), 0.32),
+    },
+    tooltip: {
+      color: hexToRgbChannel('#FFFFFF'),
+      bgcolor: hexToRgbChannel(grey[800]),
+    },
+  },
+
+  // Shape variants
+  shape: {
+    filled: {
+      default: {
+        color: hexToRgbChannel(grey[900]),
+        bgcolor: hexToRgbChannel(grey[200]),
+        hoverBgcolor: hexToRgbChannel('#FFFFFF'),
+      },
+      inherit: {
+        color: hexToRgbChannel('#FFFFFF'),
+        bgcolor: hexToRgbChannel(grey[900]),
+        hover: primary.dark,
+      },
+    },
+    soft: {
+      inherit: {
+        bgcolor: varAlpha(hexToRgbChannel(grey[500]), 0.16),
+        hoverBgcolor: varAlpha(hexToRgbChannel(grey[500]), 0.32),
+      },
+    },
+  },
+};

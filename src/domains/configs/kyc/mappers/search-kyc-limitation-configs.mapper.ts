@@ -1,0 +1,73 @@
+import type { SortDirection } from '@mui/material/TableCell';
+import type {
+  KYCLevelType,
+  KYCLimitationConfigOutputDTOV1,
+  SearchKYCLimitationConfigsSortColumnsType,
+  SearchKycLimitationConfigsApiV1AdminFiatKycLimitationConfigsGetParams,
+} from '@/api/generated/api';
+
+import { rialToToman } from '@/utils/number';
+import { sortOrderCorrection, tablePageCorrection } from '@/utils/table';
+
+// ----------------------------------------------------------------------------- //
+
+export interface MappedSearchKycLimitationConfigsInput {
+  page?: number;
+  rowsPerPage?: number;
+  orderBy?: SearchKYCLimitationConfigsSortColumnsType;
+  order?: SortDirection;
+  includeArchived?: boolean;
+  kycLevel?: KYCLevelType | null;
+}
+
+export const mapSearchKycLimitationConfigsInput = (
+  input: MappedSearchKycLimitationConfigsInput
+): SearchKycLimitationConfigsApiV1AdminFiatKycLimitationConfigsGetParams => ({
+  page: tablePageCorrection(input.page),
+  page_size: input.rowsPerPage,
+  sort_column: input.orderBy,
+  sort_order: input.order !== undefined ? sortOrderCorrection(input.order) : undefined,
+  kyc_level_type: input.kycLevel,
+  include_archived: input.includeArchived,
+});
+
+// ----------------------------------------------------------------------------- //
+
+export const mapSearchKycLimitationConfigs = (inputs: KYCLimitationConfigOutputDTOV1[]) => {
+  const filteredInputs = inputs.filter(
+    ({ kyc_level_type }) => kyc_level_type === 'BASIC' || kyc_level_type === 'ONE'
+  );
+  return filteredInputs.map(
+    ({
+      created_at,
+      updated_at,
+      created_by_admin,
+      updated_by_admin,
+      origin_uuid,
+      is_archived,
+      kyc_limitation_config_uuid,
+      kyc_level_type,
+      fiat_maximum_deposit_amount_24h_irr,
+      fiat_maximum_withdraw_amount_24h_irr,
+      fiat_maximum_automatic_withdraw_amount_24h_irr,
+      crypto_maximum_deposit_amount_24h_irr,
+      crypto_maximum_withdraw_amount_24h_irr,
+      crypto_maximum_automatic_withdraw_amount_24h_irr,
+      ...config
+    }) => ({
+      fiat_maximum_deposit_amount_24h_irr: rialToToman(fiat_maximum_deposit_amount_24h_irr),
+      fiat_maximum_withdraw_amount_24h_irr: rialToToman(fiat_maximum_withdraw_amount_24h_irr),
+      fiat_maximum_automatic_withdraw_amount_24h_irr: rialToToman(
+        fiat_maximum_automatic_withdraw_amount_24h_irr
+      ),
+      crypto_maximum_deposit_amount_24h_irr: rialToToman(crypto_maximum_deposit_amount_24h_irr),
+      crypto_maximum_withdraw_amount_24h_irr: rialToToman(crypto_maximum_withdraw_amount_24h_irr),
+      crypto_maximum_automatic_withdraw_amount_24h_irr: rialToToman(
+        crypto_maximum_automatic_withdraw_amount_24h_irr
+      ),
+      id: kyc_limitation_config_uuid,
+      level: kyc_level_type,
+      ...config,
+    })
+  );
+};

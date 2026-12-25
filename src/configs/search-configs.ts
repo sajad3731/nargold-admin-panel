@@ -1,0 +1,300 @@
+import type { MappedSearchBankAccountsInput } from '@/domains/bank-account/mappers/search-bank-account.mapper';
+import type { MappedSearchMarketConfigsInput } from '@/domains/configs/markets/mappers/search-market-configs.mapper';
+import type { MappedSearchDeliveryOrdersInput } from '@/domains/delivery/mappers/search-delivery-orders.mapper';
+import type { MappedSearchPhysicalPiecesInput } from '@/domains/delivery/mappers/search-physical-pieces.mapper';
+import type { MappedSearchVaultTransfersInput } from '@/domains/delivery/mappers/search-vault-transfers.mapper';
+import type { MappedSearchVaultsInput } from '@/domains/delivery/mappers/search-vaults.mapper';
+import type { MappedSearchDepositsInput } from '@/domains/deposits/mappers/search-deposits.mapper';
+import type { MappedSearchDiscountsInput } from '@/domains/discounts/mappers/search-discounts.mapper';
+import type { MappedSearchFeaturesInput } from '@/domains/features/mappers/search-features.mapper';
+import type { MappedSearchOtcTradesInput } from '@/domains/otc/mappers/search-otc-trades.mapper';
+import type { MappedSearchUsersInput } from '@/domains/user/mappers/search-users.mapper';
+import type { MappedSearchKycInput } from '@/domains/verification/kyc/mappers/search-kyc.mapper';
+import type { MappedSearchWithdrawalsInput } from '@/domains/withdrawal/mappers/search-withdrawals.mapper';
+import type { SearchConfig } from '@/utils/search';
+import type { SearchCampaignPayoutsApiV1AdminMarketingGiftCodeCampaignsCampaignUuidPayoutsGetParams } from '@/api/generated/api';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Regex helpers
+//
+// Two layers per field:
+//   • FULL      — the complete, well-formed value. Only labels a hit as
+//                 `matched: 'full'`; it never anchors detection.
+//   • CANDIDATE — "could the whole input be a fragment of this kind of value?"
+//                 Based purely on CHARACTER CLASS + MAX LENGTH, with no prefix
+//                 anchoring, so a chunk taken from the MIDDLE of a number still
+//                 qualifies (e.g. "456" → phone / nationalCode / card / …).
+//
+// Detection fans out: every field whose CANDIDATE matches is returned. When the
+// input is ambiguous (a bare digit run) we surface every numeric key the user
+// might mean. Character class still excludes the impossible ones — a digit run
+// never matches a Persian name, which is why "456" must NOT search over fullName.
+// MAX LENGTH narrows the set as the user keeps typing: longer input drops the
+// shorter-capped fields (11+ digits ≠ nationalCode, 17+ ≠ card/account, …) until
+// a single key remains.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Phone (max 11) ────────────────────────────────────────────────────────────
+const IR_MOBILE_FULL = /^09\d{9}$/;
+const IR_MOBILE_CANDIDATE = /^\d{1,11}$/;
+// Any 1–11 digit run could be a fragment of a phone (max length 11).
+
+// ── National code (max 10) ────────────────────────────────────────────────────
+const NATIONAL_CODE_FULL = /^\d{10}$/;
+const NATIONAL_CODE_CANDIDATE = /^\d{1,10}$/;
+// Drops out of the fan-out once the input exceeds 10 digits.
+
+// ── UUID ──────────────────────────────────────────────────────────────────────
+const UUID_FULL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// No candidate — a UUID is only meaningful complete, and its dashes/hex keep it
+// from ever colliding with the numeric fan-out.
+
+// ── Email (requires @) ────────────────────────────────────────────────────────
+const EMAIL_FULL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_CANDIDATE = /^[^\s@]{1,64}@[^\s@]{0,255}(\.[^\s@]{0,255})?$/;
+// The required @ keeps plain words and digit runs out of the email bucket.
+// "test@" → email candidate. "test" → no match.
+
+// ── Persian name ──────────────────────────────────────────────────────────────
+const FA_NAME = /^[\u0600-\u06FF\s]+$/;
+const FA_NAME_WITH_DIGITS = /^[\u0600-\u06FF\u06F0-\u06F9\s]+$/;
+// The Persian-only character class is itself the guard: a digit run never
+// reaches a name field, so numeric searches never fan out over fullName / name.
+
+// ── SHEBA (max 24 digits, optional IR prefix) ────────────────────────────────
+const SHEBA_FULL = /^(IR)?\d{24}$/i;
+const SHEBA_CANDIDATE = /^(?:IR\d{0,24}|\d{1,24})$/i;
+// IR-prefixed input is unambiguously a SHEBA; bare digits join the numeric
+// fan-out and outlast the others past 16 digits, where only SHEBA can match.
+// No `normalize` needed — the IR branch handles both forms natively.
+
+// ── Card (max 16) ─────────────────────────────────────────────────────────────
+const CARD_FULL = /^\d{16}$/;
+const CARD_CANDIDATE = /^\d{1,16}$/;
+
+// ── Account number (max 16) ───────────────────────────────────────────────────
+const ACCOUNT_FULL = /^\d{10,16}$/;
+const ACCOUNT_CANDIDATE = /^\d{1,16}$/;
+
+// ── Alphanumeric identifier (slug/code) ──────────────────────────────────────
+const IDENTIFIER_FULL = /^[a-zA-Z0-9]+$/;
+const IDENTIFIER_CANDIDATE = /^[a-zA-Z0-9]{1,64}$/;
+
+// ── Catch-all ────────────────────────────────────────────────────────────────
+const ANY_INPUT = /.+/;
+// For endpoints that expose a single free-text param and do their own routing
+// server-side: every non-empty input is a full match, so there is no fan-out.
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Configs
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── USERS ─────────────────────────────────────────────────────────────────────
+export const usersSearchConfig: SearchConfig<keyof MappedSearchUsersInput> = {
+  fields: [
+    // UUID — complete only; its dashes/hex never join the numeric fan-out
+    { apiKey: 'userId', regex: UUID_FULL, priority: 0 },
+
+    // Phone
+    { apiKey: 'phone', regex: IR_MOBILE_FULL, partialRegex: IR_MOBILE_CANDIDATE, priority: 10 },
+
+    // National code
+    {
+      apiKey: 'nationalCode',
+      regex: NATIONAL_CODE_FULL,
+      partialRegex: NATIONAL_CODE_CANDIDATE,
+      priority: 20,
+    },
+
+    // Email — @ sign required
+    { apiKey: 'email', regex: EMAIL_FULL, partialRegex: EMAIL_CANDIDATE, priority: 30 },
+
+    // Full name — Persian character class excludes any digit run
+    { apiKey: 'fullName', regex: FA_NAME, partialRegex: FA_NAME, priority: 40 },
+  ],
+};
+
+// ── KYC ───────────────────────────────────────────────────────────────────────
+export const kycSearchConfig: SearchConfig<keyof MappedSearchKycInput> = {
+  fields: [
+    { apiKey: 'phone', regex: IR_MOBILE_FULL, partialRegex: IR_MOBILE_CANDIDATE, priority: 10 },
+    {
+      apiKey: 'nationalCode',
+      regex: NATIONAL_CODE_FULL,
+      partialRegex: NATIONAL_CODE_CANDIDATE,
+      priority: 20,
+    },
+    { apiKey: 'fullName', regex: FA_NAME, partialRegex: FA_NAME, priority: 30 },
+  ],
+};
+
+// ── FEATURES ──────────────────────────────────────────────────────────────────
+export const featuresSearchConfig: SearchConfig<keyof MappedSearchFeaturesInput> = {
+  fields: [
+    // Alphanumeric identifier (slug/code) — Latin letters + digits only
+    {
+      apiKey: 'identifier',
+      regex: IDENTIFIER_FULL,
+      partialRegex: IDENTIFIER_CANDIDATE,
+      priority: 0,
+    },
+
+    // Persian feature name
+    { apiKey: 'name', regex: FA_NAME_WITH_DIGITS, partialRegex: FA_NAME_WITH_DIGITS, priority: 10 },
+  ],
+};
+
+// ── DISCOUNTS ─────────────────────────────────────────────────────────────────
+export const discountsSearchConfig: SearchConfig<keyof MappedSearchDiscountsInput> = {
+  fields: [
+    // Discount code — alphanumeric identifier
+    { apiKey: 'code', regex: IDENTIFIER_FULL, partialRegex: IDENTIFIER_CANDIDATE, priority: 0 },
+  ],
+};
+
+// ── FINANCIAL (deposits: account-to-account / card-to-card) ──────────────────
+export const financialSearchConfig: SearchConfig<keyof MappedSearchDepositsInput> = {
+  fields: [
+    // SHEBA — IR prefix is unambiguous; bare digits join the numeric fan-out
+    { apiKey: 'sheba', regex: SHEBA_FULL, partialRegex: SHEBA_CANDIDATE, priority: 0 },
+
+    // Phone
+    { apiKey: 'phone', regex: IR_MOBILE_FULL, partialRegex: IR_MOBILE_CANDIDATE, priority: 10 },
+
+    // National code
+    {
+      apiKey: 'nationalCode',
+      regex: NATIONAL_CODE_FULL,
+      partialRegex: NATIONAL_CODE_CANDIDATE,
+      priority: 20,
+    },
+
+    // Card
+    { apiKey: 'cardNumber', regex: CARD_FULL, partialRegex: CARD_CANDIDATE, priority: 30 },
+
+    // Account number
+    { apiKey: 'accountNumber', regex: ACCOUNT_FULL, partialRegex: ACCOUNT_CANDIDATE, priority: 40 },
+
+    // Full name
+    { apiKey: 'fullName', regex: FA_NAME, partialRegex: FA_NAME, priority: 50 },
+  ],
+};
+
+// ── WITHDRAWALS ───────────────────────────────────────────────────────────────
+export const withdrawalsSearchConfig: SearchConfig<keyof MappedSearchWithdrawalsInput> = {
+  fields: [
+    { apiKey: 'sheba', regex: SHEBA_FULL, partialRegex: SHEBA_CANDIDATE, priority: 0 },
+    { apiKey: 'phone', regex: IR_MOBILE_FULL, partialRegex: IR_MOBILE_CANDIDATE, priority: 10 },
+    {
+      apiKey: 'nationalCode',
+      regex: NATIONAL_CODE_FULL,
+      partialRegex: NATIONAL_CODE_CANDIDATE,
+      priority: 20,
+    },
+    { apiKey: 'cardNumber', regex: CARD_FULL, partialRegex: CARD_CANDIDATE, priority: 30 },
+    { apiKey: 'accountNumber', regex: ACCOUNT_FULL, partialRegex: ACCOUNT_CANDIDATE, priority: 40 },
+    { apiKey: 'fullName', regex: FA_NAME, partialRegex: FA_NAME, priority: 50 },
+  ],
+};
+
+// ── BANK ACCOUNTS ─────────────────────────────────────────────────────────────
+export const bankAccountsSearchConfig: SearchConfig<keyof MappedSearchBankAccountsInput> = {
+  fields: [
+    { apiKey: 'sheba', regex: SHEBA_FULL, partialRegex: SHEBA_CANDIDATE, priority: 0 },
+    { apiKey: 'cardNumber', regex: CARD_FULL, partialRegex: CARD_CANDIDATE, priority: 10 },
+    { apiKey: 'accountNumber', regex: ACCOUNT_FULL, partialRegex: ACCOUNT_CANDIDATE, priority: 20 },
+  ],
+};
+
+// ── TRADES ────────────────────────────────────────────────────────────────────
+export const tradesSearchConfig: SearchConfig<keyof MappedSearchOtcTradesInput> = {
+  fields: [],
+};
+export const marketConfigsSearchConfig: SearchConfig<keyof MappedSearchMarketConfigsInput> = {
+  fields: [],
+};
+
+// ── DELIVERY ORDERS ─────────────────────────────────────────────────────────
+// A single free-text box routes by character class:
+//   • Latin letters / digits  → request_number (alphanumeric order code)
+//   • Persian letters          → user_full_name (customer name)
+export const deliverySearchConfig: SearchConfig<keyof MappedSearchDeliveryOrdersInput> = {
+  fields: [
+    // Request number — Latin letters + digits only
+    {
+      apiKey: 'request_number',
+      regex: IDENTIFIER_FULL,
+      partialRegex: IDENTIFIER_CANDIDATE,
+      priority: 0,
+    },
+
+    // Customer full name — Persian character class excludes any Latin/digit run
+    { apiKey: 'user_full_name', regex: FA_NAME, partialRegex: FA_NAME, priority: 10 },
+  ],
+};
+
+// ── VAULTS ─────────────────────────────────────────────────────────
+// No routing — the backend takes one free-text `search`, so whatever the user
+// types goes there verbatim. `minCharsToDetect: 1` keeps even a single
+// character from being swallowed by the global gate.
+export const vaultsSearchConfig: SearchConfig<keyof MappedSearchVaultsInput> = {
+  fields: [{ apiKey: 'search', regex: ANY_INPUT, priority: 0 }],
+  defaultField: 'search',
+  minCharsToDetect: 1,
+};
+
+// ── PHYSICAL PIECES ────────────────────────────────────────────────
+// No routing either, but for the opposite reason: the endpoint has no free-text
+// param at all, so the one text input is a serial-number filter and everything
+// typed goes to `serial_number` verbatim.
+export const physicalPiecesSearchConfig: SearchConfig<keyof MappedSearchPhysicalPiecesInput> = {
+  fields: [{ apiKey: 'serial_number', regex: ANY_INPUT, priority: 0 }],
+  defaultField: 'serial_number',
+  minCharsToDetect: 1,
+};
+
+// ── VAULT TRANSFERS ────────────────────────────────────────────────
+// The endpoint has no free-text param either; its one text filter is the
+// transferor's name, so the search box maps straight onto `transferor_name`.
+export const vaultTransfersSearchConfig: SearchConfig<keyof MappedSearchVaultTransfersInput> = {
+  fields: [{ apiKey: 'transferor_name', regex: ANY_INPUT, priority: 0 }],
+  defaultField: 'transferor_name',
+  minCharsToDetect: 1,
+};
+
+// ── GIFT-CODE CAMPAIGNS ───────────────────────────────────────────────────────
+// A single ILIKE over the campaign name — nothing to detect.
+export const giftCodeCampaignsSearchConfig: SearchConfig<'search'> = {
+  fields: [{ apiKey: 'search', regex: ANY_INPUT }],
+};
+
+// ── GIFT-CODE PAYOUTS ─────────────────────────────────────────────────────────
+// The endpoint splits the one search box in two: `search` is an ILIKE over the
+// beneficiary's first/last name, `phone_number` an ILIKE over their number.
+export const searchPayoutUsersConfig: SearchConfig<
+  keyof SearchCampaignPayoutsApiV1AdminMarketingGiftCodeCampaignsCampaignUuidPayoutsGetParams
+> = {
+  fields: [
+    {
+      apiKey: 'phone_number',
+      regex: IR_MOBILE_FULL,
+      partialRegex: IR_MOBILE_CANDIDATE,
+      priority: 10,
+    },
+    { apiKey: 'search', regex: FA_NAME, partialRegex: FA_NAME, priority: 20 },
+  ],
+};
+
+// ── REFERRAL CAMPAIGN PAYOUTS ─────────────────────────────────────────────────
+// The users of one campaign have a single text filter — an ILIKE over the full
+// name and the phone number — so whatever is typed goes to `search`.
+export const searchReferralCampaignPayoutsConfig: SearchConfig<'search'> = {
+  fields: [{ apiKey: 'search', regex: ANY_INPUT }],
+};
+
+// ── CAMPAIGNS ─────────────────────────────────────────────────────────────────
+// The campaign search has one text filter and it is an ILIKE on the name, so
+// there is nothing to detect — whatever is typed goes to `name`.
+export const campaignsSearchConfig: SearchConfig<'name'> = {
+  fields: [{ apiKey: 'name', regex: ANY_INPUT }],
+};

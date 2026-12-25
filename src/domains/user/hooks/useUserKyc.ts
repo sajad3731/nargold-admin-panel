@@ -1,0 +1,12 @@
+import { useGetUserKycApiV1AdminUsersUserUuidKycGet } from '@/api/generated/api';
+
+import { userKeys } from '@/domains/user/user.keys';
+
+export const useUserKyc = (userUuid?: string | null) =>
+  useGetUserKycApiV1AdminUsersUserUuidKycGet(userUuid ?? '', {
+    query: {
+      enabled: Boolean(userUuid),
+      queryKey: userKeys.kyc(userUuid),
+      select: (data) => data,
+    },
+  });

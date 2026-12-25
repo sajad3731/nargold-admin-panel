@@ -1,0 +1,43 @@
+import type { UseMutationOptions } from '@tanstack/react-query';
+import type { MarketProvisionOutputDTOV1 } from '@/api/generated/api';
+
+import { useMutation } from '@tanstack/react-query';
+
+import { updateMarketProvisionApiV1AdminPriceProvisionsMarketProvisionUuidPut } from '@/api/generated/api';
+
+import {
+  mapUpdateProvision,
+  mapUpdateProvisionInput,
+  type MappedUpdateProvision,
+  type MappedUpdateProvisionInput,
+} from '@/domains/provisions/mappers/update-provision.mapper';
+
+type OnSuccessCallback = (
+  data: MappedUpdateProvision,
+  variables: MappedUpdateProvisionInput,
+  context: unknown
+) => void;
+
+type UseUpdateProvisionOptions = Omit<
+  UseMutationOptions<MarketProvisionOutputDTOV1, any, MappedUpdateProvisionInput, unknown>,
+  'mutationKey' | 'mutationFn' | 'onSuccess'
+>;
+
+export const useUpdateProvision = (
+  onSuccess?: OnSuccessCallback,
+  signal?: AbortSignal,
+  options?: UseUpdateProvisionOptions
+) =>
+  useMutation<MarketProvisionOutputDTOV1, any, MappedUpdateProvisionInput, unknown>({
+    mutationKey: ['updateMarketProvisionApiV1AdminPriceProvisionsMarketProvisionUuidPut'],
+    mutationFn: (rawData: MappedUpdateProvisionInput) => {
+      const { id, ...data } = mapUpdateProvisionInput(rawData);
+      return updateMarketProvisionApiV1AdminPriceProvisionsMarketProvisionUuidPut(id, data, signal);
+    },
+    onSuccess: (data, variables, context) => {
+      // ['provisions'] invalidation is handled by the create/edit market pages
+      // (src/pages/configs/markets), which invalidate once when leaving the page.
+      onSuccess?.(mapUpdateProvision(data), variables, context);
+    },
+    ...options,
+  });

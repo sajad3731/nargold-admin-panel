@@ -1,0 +1,117 @@
+import type { FC } from 'react';
+import type { MappedSearchUsers } from '@/domains/user/mappers/search-users.mapper';
+
+import { Copy } from 'lucide-react';
+
+import { Chip, TableCell, TableRow, Tooltip, Typography, useTheme } from '@mui/material';
+
+import { toJalali } from '@/utils/date';
+
+import { useTranslate } from '@/locales';
+
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+
+import { EmailVerification } from '@/components/email-verification';
+import { TChip } from '@/components/translated-chip';
+import { UserActivationStatusChipMapper } from '@/constants/chips';
+
+// ----------------------------------------------------------------------
+
+type UsersTableRowProps = {
+  rowNumber: number;
+  row: MappedSearchUsers;
+  selected?: boolean;
+  onSelectRow?: () => void;
+  onRowAction?: () => void;
+};
+
+export const UsersTableRow: FC<UsersTableRowProps> = ({
+  rowNumber,
+  row,
+  selected,
+  onRowAction,
+}) => {
+  const theme = useTheme();
+  const { t } = useTranslate('common');
+  const { copy } = useCopyToClipboard();
+
+  return (
+    <TableRow
+      hover
+      selected={selected}
+      aria-checked={selected}
+      tabIndex={-1}
+      onClick={onRowAction}
+      sx={{ cursor: 'pointer' }}
+    >
+      {/* ردیف */}
+      <TableCell align="left">
+        <Typography variant="body2">{rowNumber}</Typography>
+      </TableCell>
+
+      {/* نام و نام خانوادگی */}
+      <TableCell align="left">
+        <Typography variant="body2" noWrap>
+          {row.fullName || '-'}
+        </Typography>
+      </TableCell>
+
+      {/* شماره موبایل */}
+      <TableCell align="left">
+        <Typography variant="body2" dir="ltr">
+          {row.phone}
+        </Typography>
+      </TableCell>
+
+      {/* کدملی */}
+      <TableCell align="left">
+        <Typography variant="body2" dir="ltr">
+          {row.nationalCode || '-'}
+        </Typography>
+      </TableCell>
+
+      {/* سطح کاربری */}
+      <TableCell align="left">
+        <Typography variant="body2">{t(`kyc-level.${row.level}`)}</Typography>
+      </TableCell>
+
+      {/* وضعیت کاربر */}
+      <TableCell align="left">
+        <TChip {...UserActivationStatusChipMapper[row.status]} />
+      </TableCell>
+
+      {/* ایمیل */}
+      <TableCell align="left">
+        <EmailVerification
+          email={row.email}
+          emailVerification={row.emailVerification}
+          typographyProps={{ variant: 'body2', dir: 'ltr', noWrap: true }}
+        />
+      </TableCell>
+
+      {/* تاریخ ثبت نام */}
+      <TableCell align="left">
+        <Typography variant="body2">{toJalali(row?.createdAt)}</Typography>
+      </TableCell>
+
+      {/* عملیات */}
+      <TableCell align="left">
+        <Tooltip title={t('copy-uuid')}>
+          <Chip
+            variant="soft"
+            color="info"
+            label={t('uuid')}
+            clickable
+            component="div"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              copy(row.id);
+            }}
+            icon={<Copy size={15} color={theme.palette.info.main} />}
+          />
+        </Tooltip>
+      </TableCell>
+    </TableRow>
+  );
+};

@@ -1,0 +1,23 @@
+import type { PriceProviderOutputDTOV1, ProviderType } from '@/api/generated/api';
+
+// ----------------------------------------------------------------------------- //
+
+export interface MappedSearchProviders {
+  id: string;
+  name: string;
+  type: ProviderType;
+  createdAt: string;
+  updatedAt: string;
+  createdByAdmin: string | null;
+  updatedByAdmin: string | null;
+}
+
+export const mapSearchProviders = (provider: PriceProviderOutputDTOV1): MappedSearchProviders => ({
+  id: provider.price_provider_uuid,
+  name: provider.name,
+  type: provider.provider_type,
+  createdAt: provider.created_at,
+  updatedAt: provider.updated_at,
+  createdByAdmin: provider.created_by_admin,
+  updatedByAdmin: provider.updated_by_admin,
+});

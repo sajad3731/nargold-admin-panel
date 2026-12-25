@@ -1,0 +1,69 @@
+import type {
+  CategoryType,
+  CommonSortColumnsType,
+  NargoldDomainLibModelsTypesAuthTypesActivationStatusType,
+  NotificationConfigOutputDTOV1,
+  NotificationType,
+  SearchNotificationConfigsApiV1AdminNotificationConfigsGetParams,
+  SortOrderType,
+  TemplateVariable,
+} from '@/api/generated/api';
+
+import { convertStatusToBoolean, sortOrderCorrection, tablePageCorrection } from '@/utils/table';
+
+const orderByMapper: Partial<Record<'createdAt' | 'updatedAt', CommonSortColumnsType>> = {
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
+};
+
+export interface MappedSearchNotificationConfigsInput {
+  page?: number;
+  rowsPerPage?: number;
+  type?: NotificationType[] | null;
+  status?: NargoldDomainLibModelsTypesAuthTypesActivationStatusType[] | null;
+  orderBy?: 'createdAt' | 'updatedAt';
+  order?: SortOrderType;
+}
+
+export const mapSearchNotificationConfigsInput = (
+  input: MappedSearchNotificationConfigsInput
+): SearchNotificationConfigsApiV1AdminNotificationConfigsGetParams => ({
+  page: tablePageCorrection(input.page),
+  page_size: input.rowsPerPage,
+  notification_type: input.type,
+  status_type: input.status,
+  sort_column: input.orderBy ? orderByMapper[input.orderBy] : undefined,
+  sort_order: input.order !== undefined ? sortOrderCorrection(input.order) : undefined,
+});
+
+// ----------------------------------------------------------------------------- //
+
+export interface MappedSearchNotificationConfigs {
+  id: string;
+  status: boolean;
+  type: NotificationType;
+  title: string;
+  shouldPersist: boolean;
+  isSmsActive: boolean;
+  isEmailActive: boolean;
+  isAppPushActive: boolean;
+  isWebPushActive: boolean;
+  category: CategoryType;
+  variables?: TemplateVariable[];
+}
+
+export const mapSearchNotificationConfigs = (
+  config: NotificationConfigOutputDTOV1
+): MappedSearchNotificationConfigs => ({
+  id: config.notification_config_uuid,
+  status: convertStatusToBoolean(config.status_type),
+  type: config.notification_type,
+  title: config.notification_type_meta.title,
+  shouldPersist: config.should_persist,
+  isSmsActive: config.sms_config?.status_type === 'ACTIVE',
+  isEmailActive: config.email_config?.status_type === 'ACTIVE',
+  isAppPushActive: config.app_push_config?.status_type === 'ACTIVE',
+  isWebPushActive: config.web_push_config?.status_type === 'ACTIVE',
+  category: config.notification_type_meta.category_type,
+  variables: config.notification_type_meta.variables,
+});

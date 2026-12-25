@@ -1,0 +1,31 @@
+{
+  "header": {
+    "items": {
+      "users": "Users",
+      "authentication": "Authentication",
+      "financial-management": "Financial management",
+      "features": "Features",
+      "notifications": "Notifications",
+      "inventory": "Inventory",
+      "otc": "OTC settlements",
+      "banners": "Banners",
+      "configs": "Configurations",
+      "content": "Content",
+      "content-categories": "Categories",
+      "content-articles": "Articles",
+      "content-faqs": "FAQs",
+      "content-descriptions": "Coin descriptions",
+      "content-site": "Site content",
+      "content-files": "Media files",
+      "inventory": "Inventory",
+      "otc": "OTC settlements"
+    },
+    "logout": "Logout"
+  },
+  "footer": {
+    "copy-right": {
+      "all-right-reserved": "© All rights reserved",
+      "made-by": "Made by"
+    }
+  }
+}

@@ -1,0 +1,155 @@
+import type { TableHeadCellProps } from '@/components/table';
+import type { FormValues } from './components/schema';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Download } from 'lucide-react';
+import { type FC } from 'react';
+import { useForm } from 'react-hook-form';
+
+import { Button, Paper, Stack, Table, TableBody, Typography } from '@mui/material';
+
+import { useRouter } from '@/routes/hooks';
+import { paths } from '@/routes/paths';
+
+import { useSearchUsers } from '@/domains/user/hooks/useSearchUsers';
+import { useTranslate } from '@/locales';
+
+import { Form } from '@/components/hook-form/form-provider';
+import { Scrollbar } from '@/components/scrollbar';
+import { toast } from '@/components/snackbar';
+import {
+  TableHeadCustom,
+  TableNoData,
+  TablePaginationCustom,
+  TableSkeleton,
+  useTable,
+} from '@/components/table';
+
+import { usersSearchConfig } from '@/configs/search-configs';
+import type { MappedSearchUsersInput } from '@/domains/user/mappers/search-users.mapper';
+import { useTableSearchParams } from '@/hooks/use-table-search-params';
+import { defaultValues, getFormSchema } from './components/schema';
+import { SearchForm } from './components/search-form';
+import { UsersTableRow } from './components/users-table-row';
+
+const Users: FC = () => {
+  const { t } = useTranslate('common');
+  const { t: m } = useTranslate('messages');
+
+  const table = useTable({
+    defaultOrderBy: 'created_at',
+    defaultOrder: 'desc',
+    defaultRowsPerPage: 10,
+  });
+
+  const { push } = useRouter();
+
+  const methods = useForm<FormValues>({
+    resolver: zodResolver(getFormSchema(t)),
+    defaultValues,
+    mode: 'onBlur',
+  });
+
+  // ── Params ───────────────────────────────────────────────────────────────
+  const params = useTableSearchParams<MappedSearchUsersInput, FormValues>({
+    control: methods.control,
+    searchField: 'search',
+    filterFields: ['status', 'from', 'to', 'level'],
+    searchConfig: usersSearchConfig,
+    table,
+  });
+
+  const { data, isFetching } = useSearchUsers(params);
+
+  // TODO: need to connect into API
+  const downloadTableHandler = () => {
+    toast.info(m('common.api-not-available'));
+  };
+
+  const rows = data?.rows ?? [];
+
+  const TABLE_HEAD: TableHeadCellProps[] = [
+    { label: t('row') },
+    { label: t('full-name') },
+    { label: t('phone-number') },
+    { label: t('national-code') },
+    { label: t('user-level') },
+    { label: t('account-status') },
+    { label: t('email') },
+    { label: t('registration-date'), id: 'created_at' },
+    { label: t('action') },
+  ];
+
+  return (
+    <Stack
+      direction="column"
+      sx={{
+        width: '100%',
+        rowGap: 3,
+        my: 3,
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          width: '100%',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <Typography variant="h4">{t('users')}</Typography>
+        <Button
+          variant="outlined"
+          startIcon={<Download size={18} />}
+          onClick={downloadTableHandler}
+        >
+          {t('download-table')}
+        </Button>
+      </Stack>
+      <Paper className="ss02">
+        <Form methods={methods}>
+          <SearchForm />
+        </Form>
+        <Scrollbar>
+          <Table size={table.dense ? 'small' : 'medium'} sx={{ minWidth: 960 }}>
+            <TableHeadCustom
+              order={table.order}
+              orderBy={table.orderBy}
+              headCells={TABLE_HEAD}
+              rowCount={rows.length}
+              numSelected={table.selected.length}
+              onSort={table.onSort}
+            />
+
+            <TableBody>
+              {isFetching ? (
+                <TableSkeleton rowCount={table.rowsPerPage} cellCount={TABLE_HEAD.length} />
+              ) : (
+                <>
+                  {rows.map((row, index) => (
+                    <UsersTableRow
+                      rowNumber={table.page * table.rowsPerPage + index + 1}
+                      key={row.id}
+                      row={row}
+                      onRowAction={() => push(paths.users.details.replace(':id', row.id))}
+                    />
+                  ))}
+                  <TableNoData notFound={!rows.length} />
+                </>
+              )}
+            </TableBody>
+          </Table>
+        </Scrollbar>
+        <TablePaginationCustom
+          page={table.page}
+          count={data?.total || 0}
+          rowsPerPage={table.rowsPerPage}
+          onPageChange={table.onChangePage}
+          onRowsPerPageChange={table.onChangeRowsPerPage}
+        />
+      </Paper>
+    </Stack>
+  );
+};
+
+export default Users;

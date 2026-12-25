@@ -1,0 +1,32 @@
+{
+  "is-required": "This field is required",
+  "textfield-is-required-": "{{fieldName}} is required",
+  "select-is-required-": "Selecting {{fieldName}} is required",
+  "minimum": "Enter at least {{minimum}} characters",
+  "maximum": "Enter at most {{maximum}} characters",
+  "not-valid-": "{{fieldname}} is not valid",
+  "content": {
+    "slug-pattern": "Slug must match pattern: a-z, 0-9, dashes",
+    "site-key-pattern": "Key must start with a-z and contain only a-z, 0-9, _",
+    "scope-conflict": "Only one of currency or category may be selected",
+    "file-too-large": "File is larger than 5MB",
+    "file-type-not-allowed": "Unsupported file type"
+  },
+  "date-end-before-start": "The end date must be after the start date",
+  "select-user": "select user",
+  "select-source-sheba": "select source sheba",
+  "select-destination-account": "select destination account",
+  "enter-deposit-amount": "enter deposit amount",
+  "invalid-deposit-amount": "invalid deposit amount",
+  "invalid-withdraw-amount": "invalid withdraw amount",
+  "enter-tracking-code": "enter tracking code",
+  "upload-receipt": "upload receipt",
+  "file-type-png-jpg": "invalid file type",
+  "file-size": "File size must not exceed {{size}} MB",
+  "select-source-account": "Please select the source account",
+  "select-deposit-datetime": "Please select the deposit date and time",
+  "datetime-cannot-be-future": "Date and time cannot be in the future",
+  "select-sheba": "Please select the IBAN",
+  "enter-withdraw-amount": "Please enter the withdrawal amount",
+  "invalid-wallet-address": "invalid wallet address"
+}
